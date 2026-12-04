@@ -8,13 +8,11 @@
 
 ## 安装
 
-在手机或电脑的 DSH 上：
-
 ```bash
 dsh plugin add github:ximimangya/dsh-tool-fold
 ```
 
-然后**重启一次引擎**（设置 → 本机引擎 → 重启）。
+然后重启一次 DSH 引擎。
 
 ## 效果
 
@@ -22,34 +20,28 @@ dsh plugin add github:ximimangya/dsh-tool-fold
 - 中转站、慢模型的首字明显更快
 - 所有工具都还在，只是不常用的先不发送完整说明
 
-## 设置
+## 默认折叠哪些
 
-重启后在 **设置 → 插件（或引擎与扩展）** 里会多一个 `dsh-tool-fold`，点进去是一排开关：
+默认保留核心工具：`add_tool`、`advanced_search`、`ask_user_question`、`bash`、`read`、`write`、`edit`、`glob`、`grep`、`web_fetch`、`web_search`、`todo_write`。
 
-| 开关 | 管什么 |
-|---|---|
-| `fold_heavy` | 子代理、工作流、任务、计时器这类重型工具 |
-| `fold_search` | 扩展搜索（多引擎、站点搜索、研究等） |
-| `fold_schedule` | 定时任务 |
-| `fold_goals` | 目标 |
-| `fold_media` | 生图、看图 |
-| `fold_mcp` | MCP 资源 |
-| `fold_phone` | 手机桥低频工具 |
-| `fold_companion` | 伙伴工具（默认不折叠） |
-| `fold_unknown` | 以后新装的工具默认折叠（默认开） |
+默认折叠：子代理、工作流、任务、定时任务、目标、扩展搜索、研究、天气、生图看图、MCP 资源、插件管理、`skill`、`present` 等。
 
-想放出来哪一组，把对应开关关掉即可。
+想调整时，在 DSH 的插件配置里写：
+
+```yaml
+- id: tool-fold
+  config:
+    folded: [mcp__phone__open]   # 额外折叠
+    unfold: [weather]            # 从默认折叠里放出来
+```
 
 ## 常见问题
 
 **工具会丢吗？**
 不会。折叠只是暂时不发送完整说明，工具本身还装着。AI 需要时会先 `add_tool("工具名")`，下一轮就能正常调用。
 
-**和 dsh-go 有关系吗？**
-没有。这是面向 DeepSeek Harness 的通用插件，任何 DSH 部署都能用。
-
-**不装设置页/旧版本 DSH 能用吗？**
-能。没有设置表单时用内置默认值；不支持折叠的版本会什么都不折，也不会影响发消息。
+**旧版本 DSH 能用吗？**
+能。不支持折叠的版本会什么都不折，也不会影响发消息。
 
 ## License
 
