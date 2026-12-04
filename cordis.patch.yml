@@ -1,0 +1,4 @@
+# dsh-tool-fold — fold heavy tools out of every request
+- insert:
+    - id: tool-fold
+      name: dsh-tool-fold
