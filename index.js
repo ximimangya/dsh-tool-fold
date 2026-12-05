@@ -308,3 +308,130 @@ export function apply(ctx, config = {}) {
     }
   });
 }
+
+// ---- optional settings form + settings-page bridge ---------------------
+// `schemastery` resolves only when the plugin is installed as a package; a
+// path-loaded copy works with the built-in default fold list.
+let z;
+try {
+  z = (await import('@deepseek-ai/schemastery')).default;
+} catch {
+  z = undefined;
+}
+export let Config;
+if (z !== undefined) {
+  Config = z.object({
+    folded: z.array(z.string()).default([]).description('折叠的工具名；留空表示用内置默认名单。'),
+  });
+}
+
+const BRIDGE_PREFIX = '/api/dsh-tool-fold';
+
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 1024 * 1024) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw.length === 0 ? {} : JSON.parse(raw));
+      } catch {
+        resolve(undefined);
+      }
+    });
+    req.on('error', () => resolve(undefined));
+  });
+}
+
+function localRequest(req) {
+  const address = req.socket?.remoteAddress ?? '';
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
+function registerBridge(ctx) {
+  try {
+    ctx.inject(['webServer', 'settings'], (sctx) => {
+      sctx.effect(() => {
+        const webServer = sctx.get('webServer');
+        const settings = sctx.get('settings');
+        if (!webServer || !settings) return;
+        const namespace = 'tool-fold';
+        const writeJson = (res, code, body) => {
+          res.writeHead(code, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(body));
+        };
+        const readFolded = () => {
+          try {
+            const descriptor = settings.describe({ redactSecrets: true }).find((entry) => String(entry.ns) === namespace);
+            const value = descriptor?.value?.folded;
+            return Array.isArray(value) ? value : [];
+          } catch {
+            return [];
+          }
+        };
+        const listTools = () => {
+          const view = ctx.tools.view();
+          const tools = [];
+          for (const toolName of view.knownNames) {
+            const def = view.visible.get(toolName);
+            if (!def) continue;
+            tools.push({ name: toolName, description: (def.description ?? '').slice(0, 120) });
+          }
+          tools.sort((left, right) => left.name.localeCompare(right.name));
+          return tools;
+        };
+        const guard = (req, res) => {
+          if (!localRequest(req)) {
+            writeJson(res, 403, { ok: false });
+            return false;
+          }
+          if (req.method !== 'POST') {
+            writeJson(res, 405, { ok: false });
+            return false;
+          }
+          return true;
+        };
+        const disposers = [
+          {
+            kind: 'exact',
+            path: `${BRIDGE_PREFIX}/state`,
+            handler: async (req, res) => {
+              if (!guard(req, res)) return;
+              writeJson(res, 200, { ok: true, tools: listTools(), folded: readFolded() });
+            },
+          },
+          {
+            kind: 'exact',
+            path: `${BRIDGE_PREFIX}/save`,
+            handler: async (req, res) => {
+              if (!guard(req, res)) return;
+              const body = await readJsonBody(req);
+              if (body === undefined || !Array.isArray(body.folded)) {
+                writeJson(res, 400, { ok: false, message: 'folded must be an array' });
+                return;
+              }
+              try {
+                await settings.mutate(namespace, [
+                  { op: 'set', path: ['folded'], value: body.folded.map(String) },
+                ]);
+                writeJson(res, 200, { ok: true });
+              } catch (error) {
+                writeJson(res, 500, { ok: false, message: String(error?.message ?? error) });
+              }
+            },
+          },
+        ].map((route) => webServer.register(route));
+        return () => {
+          for (const dispose of disposers) dispose();
+        };
+      }, 'tool-fold: settings bridge');
+    });
+  } catch (error) {
+    // Older hosts without webServer/settings: no settings bridge, fold list
+    // still comes from the plugin config.
+  }
+}
+
+registerBridge(ctx);
