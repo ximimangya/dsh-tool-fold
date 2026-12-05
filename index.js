@@ -129,7 +129,7 @@ export function apply(ctx, config = {}) {
   // }
   const state = new Map();
 
-  registerBridge(ctx);
+  registerBridge(ctx, FOLDED);
 
   function warn(message, error) {
     try {
@@ -352,7 +352,7 @@ function localRequest(req) {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
 
-function registerBridge(ctx) {
+function registerBridge(ctx, defaultFolded) {
   try {
     ctx.inject(['webServer', 'settings'], (sctx) => {
       sctx.effect(() => {
@@ -368,10 +368,14 @@ function registerBridge(ctx) {
           try {
             const descriptor = settings.describe({ redactSecrets: true }).find((entry) => String(entry.ns) === namespace);
             const value = descriptor?.value?.folded;
-            return Array.isArray(value) ? value : [];
+            // An explicit non-empty list is the user's choice; an empty/absent
+            // one means "still on the built-in default", which is what the
+            // page should show checked.
+            if (Array.isArray(value) && value.length > 0) return value;
           } catch {
-            return [];
+            // fall through to the default set
           }
+          return [...defaultFolded];
         };
         const listTools = () => {
           const view = ctx.tools.view();
