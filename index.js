@@ -19,9 +19,9 @@
 // tool back. A `tools/change` listener keeps both the restriction and the
 // catalog in sync when tools appear at runtime (plugin installs, MCP servers).
 //
-// Out of the box everything outside the core working set is folded. A
-// deployment can change that with `config.folded` (extra names) and
-// `config.unfold` (keep a default-folded tool visible).
+// Out of the box everything outside the core working set is folded. An
+// explicit `config.folded` array (written by the settings page) replaces that
+// default verbatim.
 //
 // Everything here is wrapped: a listener failure would abort agent creation
 // (and therefore sending), so errors are logged and the agent still starts.
@@ -45,44 +45,6 @@ const ALWAYS_VISIBLE = new Set([
   'web_search',
   'todo_write',
 ]);
-
-// Folded by default: heavy, low-frequency, or niche standard tools.
-const DEFAULT_FOLDED = [
-  'cache_search',
-  'create_goal',
-  'domain_search',
-  'free_search_test',
-  'generate_image',
-  'get_goal',
-  'interrupt_agent',
-  'job_kill',
-  'job_list',
-  'job_output',
-  'list_agents',
-  'list_mcp_resource_templates',
-  'list_mcp_resources',
-  'list_subagent_models',
-  'multi_search',
-  'platform_search',
-  'plugin_manager',
-  'present',
-  'read_image',
-  'read_mcp_resource',
-  'research',
-  'schedule_create',
-  'schedule_edit',
-  'schedule_list',
-  'schedule_view',
-  'send_message',
-  'skill',
-  'subagent',
-  'subagent_fork',
-  'update_goal',
-  'video_search',
-  'weather',
-  'workflow',
-  'working_directory',
-];
 
 const SECTION_NAME = 'tool-fold:catalog';
 const SECTION_ORDER = 700;
@@ -112,13 +74,17 @@ const ADD_TOOL_OUTPUT_SCHEMA = {
 };
 
 export function apply(ctx, config = {}) {
-  const extraFolded = Array.isArray(config.folded) ? config.folded : [];
-  const unfolded = new Set(Array.isArray(config.unfold) ? config.unfold : []);
-  const FOLDED = new Set(
-    [...DEFAULT_FOLDED, ...extraFolded].filter(
-      (toolName) => typeof toolName === 'string' && !unfolded.has(toolName) && !ALWAYS_VISIBLE.has(toolName),
-    ),
-  );
+  // Empty out of the box: everything outside the core set is folded. An
+  // explicit `folded` array (written by the settings page) is the user's own
+  // choice and overrides that default verbatim — an empty array means "fold
+  // nothing", which the page can express when the person unchecks every box.
+  const explicitFolded = Array.isArray(config.folded) ? new Set(config.folded) : undefined;
+
+  function isFolded(toolName) {
+    if (ALWAYS_VISIBLE.has(toolName)) return false;
+    if (explicitFolded !== undefined) return explicitFolded.has(toolName);
+    return true;
+  }
 
   // agent id -> {
   //   agent, activated: Set<string>,
@@ -129,7 +95,7 @@ export function apply(ctx, config = {}) {
   // }
   const state = new Map();
 
-  registerBridge(ctx, FOLDED);
+  registerBridge(ctx);
 
   function warn(message, error) {
     try {
@@ -152,7 +118,7 @@ export function apply(ctx, config = {}) {
     const names = [];
     for (const toolName of known) {
       if (activated.has(toolName)) continue;
-      if (FOLDED.has(toolName)) names.push(toolName);
+      if (isFolded(toolName)) names.push(toolName);
     }
     names.sort();
     return names;
@@ -270,7 +236,7 @@ export function apply(ctx, config = {}) {
               const toolName = String(args?.name ?? '').trim();
               if (target === undefined || current === undefined) return { ok: false, tool: toolName };
               const known = target.ctx.tools.view(target).knownNames;
-              if (!known.has(toolName) || !FOLDED.has(toolName)) return { ok: false, tool: toolName };
+              if (!known.has(toolName) || !isFolded(toolName)) return { ok: false, tool: toolName };
               current.activated.add(toolName);
               rebuild(target);
               return { ok: true, tool: toolName, description: describe(target, toolName) };
@@ -323,7 +289,7 @@ try {
 export let Config;
 if (z !== undefined) {
   Config = z.object({
-    folded: z.array(z.string()).default([]).description('折叠的工具名；留空表示用内置默认名单。'),
+    folded: z.array(z.string()).default([]).description('折叠名单；留空 = 核心之外全部折叠。'),
   });
 }
 
@@ -352,7 +318,7 @@ function localRequest(req) {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 }
 
-function registerBridge(ctx, defaultFolded) {
+function registerBridge(ctx) {
   try {
     ctx.inject(['webServer', 'settings'], (sctx) => {
       sctx.effect(() => {
@@ -375,7 +341,12 @@ function registerBridge(ctx, defaultFolded) {
           } catch {
             // fall through to the default set
           }
-          return [...defaultFolded];
+          const view = ctx.tools.view();
+          const defaults = [];
+          for (const toolName of view.knownNames) {
+            if (!ALWAYS_VISIBLE.has(toolName)) defaults.push(toolName);
+          }
+          return defaults.sort();
         };
         const listTools = () => {
           const view = ctx.tools.view();

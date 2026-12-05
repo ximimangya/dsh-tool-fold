@@ -28,7 +28,7 @@ dsh plugin add github:ximimangya/dsh-tool-fold
 - **不勾选 = 始终可见**
 - 改完点**保存**，下一轮对话生效
 
-默认只保留核心工具：`add_tool`、`advanced_search`、`ask_user_question`、`bash`、`read`、`write`、`edit`、`glob`、`grep`、`web_fetch`、`web_search`、`todo_write`；其余默认勾上折叠。
+默认只保留核心工具：`add_tool`、`advanced_search`、`ask_user_question`、`bash`、`read`、`write`、`edit`、`glob`、`grep`、`web_fetch`、`web_search`、`todo_write`；**核心之外的工具默认全部折叠**，不需要预先知道装了哪些插件。
 
 也可以不打开设置页，直接写配置：
 
