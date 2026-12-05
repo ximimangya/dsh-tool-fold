@@ -20,19 +20,22 @@ dsh plugin add github:ximimangya/dsh-tool-fold
 - 中转站、慢模型的首字明显更快
 - 所有工具都还在，只是不常用的先不发送完整说明
 
-## 默认折叠哪些
+## 设置
 
-默认保留核心工具：`add_tool`、`advanced_search`、`ask_user_question`、`bash`、`read`、`write`、`edit`、`glob`、`grep`、`web_fetch`、`web_search`、`todo_write`。
+重启后打开 **设置 → 插件 → dsh-tool-fold**，里面是**当前全部工具的复选框**：
 
-默认折叠：子代理、工作流、任务、定时任务、目标、扩展搜索、研究、天气、生图看图、MCP 资源、插件管理、`skill`、`present` 等。
+- **勾选 = 折叠**（不随请求发送完整定义，AI 需要时用 `add_tool` 打开）
+- **不勾选 = 始终可见**
+- 改完点**保存**，下一轮对话生效
 
-想调整时，在 DSH 的插件配置里写：
+默认只保留核心工具：`add_tool`、`advanced_search`、`ask_user_question`、`bash`、`read`、`write`、`edit`、`glob`、`grep`、`web_fetch`、`web_search`、`todo_write`；其余默认勾上折叠。
+
+也可以不打开设置页，直接写配置：
 
 ```yaml
 - id: tool-fold
   config:
-    folded: [mcp__phone__open]   # 额外折叠
-    unfold: [weather]            # 从默认折叠里放出来
+    folded: [subagent, workflow, weather]   # 折叠这些
 ```
 
 ## 常见问题
