@@ -129,6 +129,8 @@ export function apply(ctx, config = {}) {
   // }
   const state = new Map();
 
+  registerBridge(ctx);
+
   function warn(message, error) {
     try {
       ctx.logger?.warn?.(`[tool-fold] ${message}${error === undefined ? '' : `: ${String(error?.stack ?? error)}`}`);
@@ -434,4 +436,3 @@ function registerBridge(ctx) {
   }
 }
 
-registerBridge(ctx);
