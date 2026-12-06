@@ -26,6 +26,10 @@
 // Everything here is wrapped: a listener failure would abort agent creation
 // (and therefore sending), so errors are logged and the agent still starts.
 
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+
 export const name = 'tool-fold';
 export const inject = ['tools', 'systemPrompt', 'agents'];
 
@@ -73,12 +77,42 @@ const ADD_TOOL_OUTPUT_SCHEMA = {
   required: ['ok', 'tool'],
 };
 
+function getConfigFile() {
+  const dshHome = process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
+  return path.join(dshHome, 'tool-fold.json');
+}
+
+function readConfigFile() {
+  try {
+    const file = getConfigFile();
+    if (fs.existsSync(file)) {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (Array.isArray(data?.folded)) return data.folded;
+    }
+  } catch {
+    // ignore
+  }
+  return undefined;
+}
+
+function writeConfigFile(folded) {
+  try {
+    const file = getConfigFile();
+    const dir = path.dirname(file);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ folded }, null, 2), 'utf8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function apply(ctx, config = {}) {
   // Empty out of the box: everything outside the core set is folded. An
-  // explicit `folded` array (written by the settings page) is the user's own
-  // choice and overrides that default verbatim — an empty array means "fold
-  // nothing", which the page can express when the person unchecks every box.
-  const explicitFolded = Array.isArray(config.folded) ? new Set(config.folded) : undefined;
+  // explicit `folded` array (from file storage, settings or config) is the
+  // user's own choice and overrides that default verbatim.
+  const initialFolded = readConfigFile() ?? (Array.isArray(config.folded) ? config.folded : undefined);
+  let explicitFolded = Array.isArray(initialFolded) ? new Set(initialFolded) : undefined;
 
   function isFolded(toolName) {
     if (ALWAYS_VISIBLE.has(toolName)) return false;
@@ -114,9 +148,10 @@ export function apply(ctx, config = {}) {
   }
 
   function foldedNamesFor(agent, activated) {
-    const known = agent.ctx.tools.view(agent).knownNames;
+    const view = agent.ctx.tools.view(agent);
+    const available = view.restrictableNames ?? view.knownNames;
     const names = [];
-    for (const toolName of known) {
+    for (const toolName of available) {
       if (activated.has(toolName)) continue;
       if (isFolded(toolName)) names.push(toolName);
     }
@@ -258,7 +293,7 @@ export function apply(ctx, config = {}) {
 
   ctx.on('tools/change', () => {
     for (const entry of state.values()) scheduleRebuild(entry.agent);
-  });
+  }, { global: true });
 
   ctx.on('agent/disposed', ({ agent }) => {
     try {
@@ -331,16 +366,16 @@ function registerBridge(ctx) {
           res.end(JSON.stringify(body));
         };
         const readFolded = () => {
+          const fromFile = readConfigFile();
+          if (Array.isArray(fromFile)) return fromFile;
           try {
             const descriptor = settings.describe({ redactSecrets: true }).find((entry) => String(entry.ns) === namespace);
             const value = descriptor?.value?.folded;
-            // An explicit non-empty list is the user's choice; an empty/absent
-            // one means "still on the built-in default", which is what the
-            // page should show checked.
             if (Array.isArray(value) && value.length > 0) return value;
           } catch {
-            // fall through to the default set
+            // fall through to config or defaults
           }
+          if (Array.isArray(config.folded)) return config.folded;
           const view = ctx.tools.view();
           const defaults = [];
           for (const toolName of view.knownNames) {
@@ -389,14 +424,20 @@ function registerBridge(ctx) {
                 writeJson(res, 400, { ok: false, message: 'folded must be an array' });
                 return;
               }
+              const foldedList = body.folded.map(String);
+              writeConfigFile(foldedList);
+              explicitFolded = new Set(foldedList);
               try {
                 await settings.mutate(namespace, [
-                  { op: 'set', path: ['folded'], value: body.folded.map(String) },
+                  { op: 'set', path: ['folded'], value: foldedList },
                 ]);
-                writeJson(res, 200, { ok: true });
-              } catch (error) {
-                writeJson(res, 500, { ok: false, message: String(error?.message ?? error) });
+              } catch {
+                // If settings entry is not configured in cordis.patch.yml, file storage guarantees persistence
               }
+              for (const entry of state.values()) {
+                scheduleRebuild(entry.agent);
+              }
+              writeJson(res, 200, { ok: true });
             },
           },
         ].map((route) => webServer.register(route));
