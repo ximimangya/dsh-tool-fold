@@ -32,14 +32,20 @@ window.__ModuleLoader__.load({
     }
 
     const styles = {
-      wrap: { padding: '4px 0 8px', display: 'flex', flexDirection: 'column', gap: '6px' },
-      hint: { opacity: 0.7, fontSize: '0.85em', lineHeight: 1.4, margin: '0 0 6px' },
-      row: { display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '4px 0' },
+      wrap: { padding: '4px 0 8px', display: 'flex', flexDirection: 'column', gap: '8px' },
+      hint: { opacity: 0.7, fontSize: '0.85em', lineHeight: 1.4, margin: '0 0 4px' },
+      toolbar: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', margin: '2px 0' },
+      input: { padding: '6px 10px', borderRadius: '6px', border: '1px solid rgba(127,127,127,0.3)', background: 'rgba(127,127,127,0.08)', color: 'inherit', fontSize: '0.85em', outline: 'none' },
+      searchInput: { flex: '1 1 160px', minWidth: '130px' },
+      addInput: { flex: '1 1 160px', minWidth: '130px' },
+      smBtn: { padding: '5px 10px', borderRadius: '6px', border: '1px solid rgba(127,127,127,0.3)', background: 'transparent', cursor: 'pointer', fontSize: '0.8em', color: 'inherit' },
+      list: { maxHeight: '380px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', paddingRight: '4px' },
+      row: { display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '3px 0' },
       box: { marginTop: '2px', width: '16px', height: '16px', flex: '0 0 auto' },
       name: { fontFamily: 'monospace', fontSize: '0.9em', whiteSpace: 'nowrap' },
       desc: { opacity: 0.6, fontSize: '0.8em', lineHeight: 1.3 },
-      bar: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' },
-      button: { padding: '6px 14px', borderRadius: '8px', border: '1px solid rgba(127,127,127,0.4)', background: 'transparent', cursor: 'pointer', fontSize: '0.9em' },
+      bar: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' },
+      button: { padding: '6px 16px', borderRadius: '8px', border: '1px solid rgba(127,127,127,0.4)', background: 'transparent', cursor: 'pointer', fontSize: '0.9em', fontWeight: 500 },
       ok: { color: '#2e7d32', fontSize: '0.85em' },
       error: { color: '#c62828', fontSize: '0.85em' },
       loading: { opacity: 0.6, fontSize: '0.9em' },
@@ -47,6 +53,8 @@ window.__ModuleLoader__.load({
 
     function ToolFoldCard() {
       const [state, setState] = React.useState({ loading: true, tools: [], folded: new Set(), error: '' });
+      const [search, setSearch] = React.useState('');
+      const [customName, setCustomName] = React.useState('');
       const [saving, setSaving] = React.useState(false);
       const [saved, setSaved] = React.useState('');
 
@@ -84,6 +92,33 @@ window.__ModuleLoader__.load({
         });
       };
 
+      const handleAddCustom = (e) => {
+        e?.preventDefault();
+        const name = customName.trim();
+        if (!name) return;
+        setSaved('');
+        setState((current) => {
+          const folded = new Set(current.folded);
+          folded.add(name);
+          const hasTool = current.tools.some((t) => t.name === name);
+          const tools = hasTool ? current.tools : [...current.tools, { name, description: '手动添加' }].sort((a, b) => a.name.localeCompare(b.name));
+          return { ...current, folded, tools };
+        });
+        setCustomName('');
+      };
+
+      const selectAll = (shouldFold) => {
+        setSaved('');
+        setState((current) => {
+          const folded = new Set(current.folded);
+          for (const t of current.tools) {
+            if (shouldFold) folded.add(t.name);
+            else folded.delete(t.name);
+          }
+          return { ...current, folded };
+        });
+      };
+
       const save = async () => {
         setSaving(true);
         setSaved('');
@@ -100,7 +135,21 @@ window.__ModuleLoader__.load({
       if (state.loading) return h('div', { style: styles.loading }, '正在读取工具列表…');
       if (state.error) return h('div', { style: styles.error }, `读取工具列表失败：${state.error}`);
 
-      const rows = state.tools.map((tool) =>
+      const toolNames = new Set(state.tools.map((t) => t.name));
+      const fullList = [...state.tools];
+      for (const name of state.folded) {
+        if (!toolNames.has(name)) {
+          fullList.push({ name, description: '已保存的折叠项' });
+        }
+      }
+      fullList.sort((a, b) => a.name.localeCompare(b.name));
+
+      const query = search.trim().toLowerCase();
+      const filtered = query
+        ? fullList.filter((t) => t.name.toLowerCase().includes(query) || (t.description && t.description.toLowerCase().includes(query)))
+        : fullList;
+
+      const rows = filtered.map((tool) =>
         h(
           'label',
           { key: tool.name, style: styles.row },
@@ -127,7 +176,32 @@ window.__ModuleLoader__.load({
           { style: styles.hint },
           '勾选 = 折叠（不随请求发送完整定义，AI 需要时用 add_tool 打开）；不勾选 = 始终可见。',
         ),
-        rows,
+        h(
+          'div',
+          { style: styles.toolbar },
+          h('input', {
+            type: 'text',
+            style: { ...styles.input, ...styles.searchInput },
+            placeholder: '🔍 搜索工具名或描述...',
+            value: search,
+            onChange: (e) => setSearch(e.target.value),
+          }),
+          h('button', { type: 'button', style: styles.smBtn, onClick: () => selectAll(true) }, '全部折叠'),
+          h('button', { type: 'button', style: styles.smBtn, onClick: () => selectAll(false) }, '全部展开'),
+        ),
+        h(
+          'form',
+          { style: styles.toolbar, onSubmit: handleAddCustom },
+          h('input', {
+            type: 'text',
+            style: { ...styles.input, ...styles.addInput },
+            placeholder: '手动添加工具名 (如 skill, mcp__...)',
+            value: customName,
+            onChange: (e) => setCustomName(e.target.value),
+          }),
+          h('button', { type: 'submit', style: styles.smBtn, disabled: !customName.trim() }, '添加并折叠'),
+        ),
+        h('div', { style: styles.list }, rows.length > 0 ? rows : h('div', { style: { opacity: 0.5, fontSize: '0.85em', padding: '8px 0' } }, '无匹配工具')),
         h(
           'div',
           { style: styles.bar },

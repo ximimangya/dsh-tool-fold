@@ -22,11 +22,13 @@ dsh plugin add github:ximimangya/dsh-tool-fold
 
 ## 设置
 
-重启后打开 **设置 → 插件 → dsh-tool-fold**，里面是**当前全部工具的复选框**：
+重启后打开 **设置 → 插件 → dsh-tool-fold**：
 
+- **搜索与快速筛选**：支持按工具名或描述实时过滤
+- **手动添加任意工具**：可直接输入未列出或自定义工具名（如 `skill`、`mcp__...`）一键添加并折叠
 - **勾选 = 折叠**（不随请求发送完整定义，AI 需要时用 `add_tool` 打开）
 - **不勾选 = 始终可见**
-- 改完点**保存**，下一轮对话生效
+- 改完点**保存**，配置即时保存落盘并生效
 
 默认只保留核心工具：`add_tool`、`advanced_search`、`ask_user_question`、`bash`、`read`、`write`、`edit`、`glob`、`grep`、`web_fetch`、`web_search`、`todo_write`；**核心之外的工具默认全部折叠**，不需要预先知道装了哪些插件。
 
