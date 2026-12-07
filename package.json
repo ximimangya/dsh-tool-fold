@@ -1,6 +1,6 @@
 {
   "name": "dsh-tool-fold",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Cuts tool-schema tokens in DeepSeek Harness: send only core tools each turn, activate the rest on demand.",
   "type": "module",
   "main": "index.js",

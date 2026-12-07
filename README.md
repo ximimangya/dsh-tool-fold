@@ -28,6 +28,7 @@ dsh plugin add github:ximimangya/dsh-tool-fold
 - **手动添加任意工具**：可直接输入未列出或自定义工具名（如 `skill`、`mcp__...`）一键添加并折叠
 - **勾选 = 折叠**（不随请求发送完整定义，AI 需要时用 `add_tool` 打开）
 - **不勾选 = 始终可见**
+- **闲置自动收回**：用 `add_tool` 打开的工具连续 N 轮没被调用，就自动收回折叠（默认开启、3 轮，可改 1–50）
 - 改完点**保存**，配置即时保存落盘并生效
 
 默认只保留核心工具：`add_tool`、`advanced_search`、`ask_user_question`、`bash`、`read`、`write`、`edit`、`glob`、`grep`、`web_fetch`、`web_search`、`todo_write`；**核心之外的工具默认全部折叠**，不需要预先知道装了哪些插件。
@@ -41,6 +42,9 @@ dsh plugin add github:ximimangya/dsh-tool-fold
 ```
 
 ## 常见问题
+
+**工具被打开了，怎么又折回去了？**
+这是闲置自动收回：打开后连续几轮没人调用它，就不值得每轮继续发送完整 schema，于是收回。需要时再 `add_tool` 打开即可；不想要可以在设置页关掉。
 
 **工具会丢吗？**
 不会。折叠只是暂时不发送完整说明，工具本身还装着。AI 需要时会先 `add_tool("工具名")`，下一轮就能正常调用。

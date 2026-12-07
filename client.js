@@ -22,11 +22,11 @@ window.__ModuleLoader__.load({
       return response.json();
     }
 
-    async function postSave(folded) {
+    async function postSave(folded, idleRetract) {
       const response = await fetch(`${NS_PREFIX}/save`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folded }),
+        body: JSON.stringify({ folded, idleRetract }),
       });
       return response.json();
     }
@@ -52,7 +52,13 @@ window.__ModuleLoader__.load({
     };
 
     function ToolFoldCard() {
-      const [state, setState] = React.useState({ loading: true, tools: [], folded: new Set(), error: '' });
+      const [state, setState] = React.useState({
+        loading: true,
+        tools: [],
+        folded: new Set(),
+        idle: { enabled: true, rounds: 3 },
+        error: '',
+      });
       const [search, setSearch] = React.useState('');
       const [customName, setCustomName] = React.useState('');
       const [saving, setSaving] = React.useState(false);
@@ -71,6 +77,13 @@ window.__ModuleLoader__.load({
               loading: false,
               tools: Array.isArray(result.tools) ? result.tools : [],
               folded: new Set(Array.isArray(result.folded) ? result.folded : []),
+              idle:
+                result.idleRetract && typeof result.idleRetract === 'object'
+                  ? {
+                      enabled: result.idleRetract.enabled !== false,
+                      rounds: Number.isInteger(result.idleRetract.rounds) ? result.idleRetract.rounds : 3,
+                    }
+                  : { enabled: true, rounds: 3 },
               error: '',
             });
           })
@@ -90,6 +103,11 @@ window.__ModuleLoader__.load({
           else folded.add(name);
           return { ...current, folded };
         });
+      };
+
+      const setIdle = (patch) => {
+        setSaved('');
+        setState((current) => ({ ...current, idle: { ...current.idle, ...patch } }));
       };
 
       const handleAddCustom = (e) => {
@@ -123,7 +141,7 @@ window.__ModuleLoader__.load({
         setSaving(true);
         setSaved('');
         try {
-          const result = await postSave([...state.folded]);
+          const result = await postSave([...state.folded], state.idle);
           setSaved(result && result.ok === true ? '已保存，下一轮对话生效' : '保存失败');
         } catch (error) {
           setSaved(String(error));
@@ -175,6 +193,29 @@ window.__ModuleLoader__.load({
           'p',
           { style: styles.hint },
           '勾选 = 折叠（不随请求发送完整定义，AI 需要时用 add_tool 打开）；不勾选 = 始终可见。',
+        ),
+        h(
+          'div',
+          { style: styles.toolbar },
+          h(
+            'label',
+            { style: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85em', cursor: 'pointer' } },
+            h('input', {
+              type: 'checkbox',
+              checked: state.idle.enabled,
+              onChange: (e) => setIdle({ enabled: e.target.checked }),
+            }),
+            '用 add_tool 打开的工具闲置',
+            h('input', {
+              type: 'number',
+              min: 1,
+              max: 50,
+              value: state.idle.rounds,
+              style: { ...styles.input, width: '64px' },
+              onChange: (e) => setIdle({ rounds: Math.max(1, Math.min(50, Number(e.target.value) || 3)) }),
+            }),
+            '轮未调用后自动收回',
+          ),
         ),
         h(
           'div',
